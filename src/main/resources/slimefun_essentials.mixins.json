@@ -2,13 +2,11 @@
   "required": true,
   "minVersion": "0.8",
   "package": "me.justahuman.slimefun_essentials.mixins",
-  "compatibilityLevel": "JAVA_17",
+  "compatibilityLevel": "JAVA_25",
   "client": [
     "jei.ClientLifecycleHandlerMixin",
-    "jei.InterpretersAccessor",
     "minecraft.DrawContextInvoker",
     "minecraft.ItemStackMixin",
-    "minecraft.OrbAccessor",
     "minecraft.SlotMixin",
     "minecraft.TextTooltipAccessor"
   ],

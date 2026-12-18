@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.11-SNAPSHOT'
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
 version = project.mod_version
@@ -15,49 +15,45 @@ repositories {
         url = "https://maven.blamejared.com/"
     }
     maven {
-        name = "ModMaven"
-        url = "https://modmaven.dev"
-    }
-    maven {
         name = "Cloth Config, Cloth Math, Rei"
         url = "https://maven.shedaniel.me/"
     }
     maven {
-        name = "Jade"
-        url "https://www.cursemaven.com"
+        name = "Modrinth (Jade)"
+        url = "https://api.modrinth.com/maven"
         content {
-            includeGroup "curse.maven"
+            includeGroup "maven.modrinth"
         }
+    }
+    maven {
+        name = "Architectury"
+        url = "https://maven.architectury.dev/"
     }
     mavenCentral()
 }
 
+// Minecraft 26.x is not obfuscated: no mappings, and mods are plain dependencies (no mod* configurations)
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-    modImplementation "curse.maven:jade-324717:${project.jade_version}"
+    implementation "maven.modrinth:jade:${project.jade_version}"
 
-    modImplementation ("dev.emi:emi-fabric:${project.emi_version}") {
+    // EMI has no release for Minecraft 26.x, so it is not supported on this branch
+    compileOnly "mezz.jei:jei-${project.jei_version}"
+    runtimeOnly "mezz.jei:jei-${project.jei_version}"
+
+    compileOnly("me.shedaniel:RoughlyEnoughItems-api-fabric:${rei_version}")
+    compileOnly("me.shedaniel:RoughlyEnoughItems-default-plugin-fabric:${rei_version}")
+    compileOnly("me.shedaniel:RoughlyEnoughItems-runtime-fabric:${rei_version}") {
         exclude(group: "net.fabricmc.fabric-api")
     }
+    compileOnly("me.shedaniel.cloth:basic-math:${cloth_math_version}")
+    compileOnly("dev.architectury:architectury-fabric:${architectury_version}") // REI's API exposes its FluidStack
 
-    modImplementation("mezz.jei:jei-${project.jei_version}") {
-        exclude(group: "mezz.jei")
-    }
-
-    modRuntimeOnly("me.shedaniel:RoughlyEnoughItems-fabric:${rei_version}")
-    modCompileOnly("me.shedaniel:RoughlyEnoughItems-runtime-fabric:${rei_version}") {
-        exclude(group: "net.fabricmc.fabric-api")
-    }
-    modCompileOnly("me.shedaniel:RoughlyEnoughItems-api-fabric:${rei_version}")
-    modCompileOnly("me.shedaniel:RoughlyEnoughItems-default-plugin-fabric:${rei_version}")
-    modCompileOnly("me.shedaniel.cloth:basic-math:${cloth_math_version}")
-
-    modApi "com.terraformersmc:modmenu:${project.mod_menu_version}"
-    modApi("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
+    api "com.terraformersmc:modmenu:${project.mod_menu_version}"
+    api("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
         exclude(group: "net.fabricmc.fabric-api")
     }
 
@@ -80,12 +76,9 @@ processResources {
     }
 }
 
-def targetJavaVersion = 21
 tasks.withType(JavaCompile).configureEach {
     it.options.encoding = "UTF-8"
-    if (targetJavaVersion >= 10 || JavaVersion.current().isJava10Compatible()) {
-        it.options.release = targetJavaVersion
-    }
+    it.options.release = 25
 }
 
 base {
@@ -93,15 +86,13 @@ base {
 }
 
 java {
-    def javaVersion = JavaVersion.toVersion(targetJavaVersion)
-    if (JavaVersion.current() < javaVersion) {
-        toolchain.languageVersion = JavaLanguageVersion.of(targetJavaVersion)
-    }
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
     withSourcesJar()
 }
 
 jar {
     from("LICENSE") {
-        rename { "${it}_${project.archivesBaseName}" }
+        rename { "${it}_${project.base.archivesName.get()}" }
     }
 }

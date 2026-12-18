@@ -9,41 +9,42 @@ import me.justahuman.slimefun_essentials.client.payload.ItemsPayload;
 import me.justahuman.slimefun_essentials.client.payload.LoadingStatePayload;
 import me.justahuman.slimefun_essentials.client.payload.RecipeCategoriesPayload;
 import me.justahuman.slimefun_essentials.client.payload.RecipeDisplayPayload;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.toast.SystemToast;
-import net.minecraft.client.toast.ToastManager;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.components.toasts.ToastManager;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 
 public class Payloads {
     public static final String PLUGIN_ID = "slimefun_server_essentials";
-    public static final CustomPayload.Id<ComponentTypePayload> COMPONENT_TYPE_CHANNEL = newChannel("component_types");
-    public static final CustomPayload.Id<ItemsPayload> ITEM_CHANNEL = newChannel("items");
-    public static final CustomPayload.Id<RecipeDisplayPayload> RECIPE_DISPLAY_CHANNEL = newChannel("recipe_displays");
-    public static final CustomPayload.Id<RecipeCategoriesPayload> RECIPE_CATEGORIES_CHANNEL = newChannel("recipe_categories");
-    public static final CustomPayload.Id<LoadingStatePayload> LOADING_STATE_CHANNEL = newChannel("loading_state");
+    public static final CustomPacketPayload.Type<ComponentTypePayload> COMPONENT_TYPE_CHANNEL = newChannel("component_types");
+    public static final CustomPacketPayload.Type<ItemsPayload> ITEM_CHANNEL = newChannel("items");
+    public static final CustomPacketPayload.Type<RecipeDisplayPayload> RECIPE_DISPLAY_CHANNEL = newChannel("recipe_displays");
+    public static final CustomPacketPayload.Type<RecipeCategoriesPayload> RECIPE_CATEGORIES_CHANNEL = newChannel("recipe_categories");
+    public static final CustomPacketPayload.Type<LoadingStatePayload> LOADING_STATE_CHANNEL = newChannel("loading_state");
 
     private static final Type RECEIVING_TOAST_TYPE = new Type("receiving_expected_packets");
     private static final Type RECEIVED_TOAST_TYPE = new Type("received_expected_packets");
 
     private static final int MAX_MESSAGE_SIZE = 32766;
     private static final int SPLIT_MESSAGE_SIZE = MAX_MESSAGE_SIZE - 4 - 4 - 4;
+    // Every split message from SlimefunServerEssentials starts with this data version int.
+    private static final int DATA_VERSION = 1;
     private static final Map<Class<?>, Integer> PACKET_COUNTS = new HashMap<>();
     private static final Map<Class<?>, Integer> EXPECTED_PACKETS = new HashMap<>();
     private static Runnable onMeetExpected = showToast(RECEIVED_TOAST_TYPE);
     private static boolean metExpected = false;
 
     private static Runnable showToast(Type type) {
-        return () -> {
-            Text title = Text.translatable("slimefun_essentials.toast." + type.type);
-            Text description = Text.translatable("slimefun_essentials.toast." + type.type + ".description",
+        return () -> Minecraft.getInstance().execute(() -> {
+            Component title = Component.translatable("slimefun_essentials.toast." + type.type);
+            Component description = Component.translatable("slimefun_essentials.toast." + type.type + ".description",
                     PACKET_COUNTS.getOrDefault(ComponentTypePayload.class, 0),
                     EXPECTED_PACKETS.getOrDefault(ComponentTypePayload.class, 0),
                     PACKET_COUNTS.getOrDefault(ItemsPayload.class, 0),
@@ -52,14 +53,14 @@ public class Payloads {
                     EXPECTED_PACKETS.getOrDefault(RecipeCategoriesPayload.class, 0),
                     PACKET_COUNTS.getOrDefault(RecipeDisplayPayload.class, 0),
                     EXPECTED_PACKETS.getOrDefault(RecipeDisplayPayload.class, 0));
-            ToastManager manager = MinecraftClient.getInstance().getToastManager();
+            ToastManager manager = Minecraft.getInstance().gui.toastManager();
             SystemToast existing = manager.getToast(SystemToast.class, type);
             if (existing != null) {
-                existing.setContent(title, description);
+                existing.reset(title, description);
             } else {
-                manager.add(new SystemToast(type, title, description));
+                manager.addToast(new SystemToast(type, title, description));
             }
-        };
+        });
     }
 
     public static void onMeetExpected(Runnable runnable) {
@@ -110,24 +111,33 @@ public class Payloads {
         if (metExpected) {
             SlimefunEssentials.LOGGER.info("Received every expected packet");
             RecipeCategory.finalizeCategories();
-            onMeetExpected.run();
+            Minecraft.getInstance().execute(onMeetExpected);
             onMeetExpected = showToast(RECEIVED_TOAST_TYPE);
         }
     }
 
-    public static <P extends CustomPayload> CustomPayload.Id<P> newChannel(String channel) {
-        return new CustomPayload.Id<>(Identifier.of(PLUGIN_ID, channel));
+    public static <P extends CustomPacketPayload> CustomPacketPayload.Type<P> newChannel(String channel) {
+        return new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(PLUGIN_ID, channel));
     }
 
-    public static <P extends CustomPayload>PacketCodec<PacketByteBuf, P> newSplitCodec(Function<ByteArrayDataInput, P> decoder, P empty) {
-        return new PacketCodec<>() {
+    public static <P extends CustomPacketPayload>StreamCodec<FriendlyByteBuf, P> newSplitCodec(Function<ByteArrayDataInput, P> decoder, P empty) {
+        return new StreamCodec<>() {
             private final Map<Integer, byte[][]> received = new HashMap<>();
 
             @Override
-            public void encode(PacketByteBuf buf, P value) {}
+            public void encode(FriendlyByteBuf buf, P value) {}
 
             @Override
-            public P decode(PacketByteBuf buf) {
+            public P decode(FriendlyByteBuf buf) {
+                try {
+                    return decodeInternal(buf);
+                } catch (Throwable e) {
+                    SlimefunEssentials.LOGGER.error("Failed to decode {} payload", empty.getClass().getSimpleName(), e);
+                    throw e;
+                }
+            }
+
+            private P decodeInternal(FriendlyByteBuf buf) {
                 PACKET_COUNTS.compute(empty.getClass(), (k, v) -> v == null ? 1 : v + 1);
 
                 byte[] bytes = new byte[buf.readableBytes()];
@@ -135,9 +145,9 @@ public class Payloads {
                     bytes[i] = buf.readByte();
                 }
 
-                int id = bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3];
-                int pieces = bytes[4] << 24 | bytes[5] << 16 | bytes[6] << 8 | bytes[7];
-                int piece = bytes[8] << 24 | bytes[9] << 16 | bytes[10] << 8 | bytes[11];
+                int id = readInt(bytes, 0);
+                int pieces = readInt(bytes, 4);
+                int piece = readInt(bytes, 8);
                 byte[] pieceBytes = new byte[bytes.length - 12];
                 System.arraycopy(bytes, 12, pieceBytes, 0, pieceBytes.length);
                 byte[][] piecesBytes = received.computeIfAbsent(id, k -> new byte[pieces][]);
@@ -157,15 +167,24 @@ public class Payloads {
                         System.arraycopy(piecesBytes[i], 0, totalBytes, i * SPLIT_MESSAGE_SIZE, piecesBytes[i].length);
                     }
                     received.remove(id);
-                    return decoder.apply(ByteStreams.newDataInput(totalBytes));
+                    ByteArrayDataInput input = ByteStreams.newDataInput(totalBytes);
+                    int version = input.readInt();
+                    if (version != DATA_VERSION) {
+                        SlimefunEssentials.LOGGER.warn("Server sent data version {}, expected {}; recipes may not load correctly", version, DATA_VERSION);
+                    }
+                    return decoder.apply(input);
                 }
                 return empty;
             }
         };
     }
 
-    public static <P extends CustomPayload>PacketCodec<PacketByteBuf, P> newCodec(Function<ByteArrayDataInput, P> decoder) {
-        return PacketCodec.of((value, buf) -> {}, buf -> {
+    private static int readInt(byte[] bytes, int offset) {
+        return (bytes[offset] & 0xFF) << 24 | (bytes[offset + 1] & 0xFF) << 16 | (bytes[offset + 2] & 0xFF) << 8 | (bytes[offset + 3] & 0xFF);
+    }
+
+    public static <P extends CustomPacketPayload>StreamCodec<FriendlyByteBuf, P> newCodec(Function<ByteArrayDataInput, P> decoder) {
+        return StreamCodec.ofMember((value, buf) -> {}, buf -> {
             byte[] bytes = new byte[buf.readableBytes()];
             for (int i = 0; i < bytes.length; i++) {
                 bytes[i] = buf.readByte();
@@ -174,7 +193,7 @@ public class Payloads {
         });
     }
 
-    private static class Type extends SystemToast.Type {
+    private static class Type extends SystemToast.SystemToastId {
         final String type;
 
         public Type(String type) {

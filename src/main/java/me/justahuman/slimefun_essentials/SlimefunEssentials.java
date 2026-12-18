@@ -15,13 +15,13 @@ import me.justahuman.slimefun_essentials.utils.Payloads;
 import me.justahuman.slimefun_essentials.utils.CompatUtils;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.util.Identifier;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,11 +33,11 @@ public class SlimefunEssentials implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        PayloadTypeRegistry.playS2C().register(Payloads.LOADING_STATE_CHANNEL, LoadingStatePayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(Payloads.ITEM_CHANNEL, ItemsPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(Payloads.COMPONENT_TYPE_CHANNEL, ComponentTypePayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(Payloads.RECIPE_CATEGORIES_CHANNEL, RecipeCategoriesPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(Payloads.RECIPE_DISPLAY_CHANNEL, RecipeDisplayPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Payloads.LOADING_STATE_CHANNEL, LoadingStatePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Payloads.ITEM_CHANNEL, ItemsPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Payloads.COMPONENT_TYPE_CHANNEL, ComponentTypePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Payloads.RECIPE_CATEGORIES_CHANNEL, RecipeCategoriesPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Payloads.RECIPE_DISPLAY_CHANNEL, RecipeDisplayPayload.CODEC);
         ModConfig.loadConfig();
 
         ClientPlayNetworking.registerGlobalReceiver(Payloads.LOADING_STATE_CHANNEL, (payload, context) -> Payloads.expect(payload));
@@ -55,16 +55,17 @@ public class SlimefunEssentials implements ClientModInitializer {
         });
 
         if (CompatUtils.isClothConfigLoaded()) {
-            final KeyBinding keyBinding = KeyBindingHelper.registerKeyBinding(new KeyBinding("slimefun_essentials.key_bind.open_config", GLFW.GLFW_KEY_F6, "slimefun_essentials.title"));
+            final KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("slimefun_essentials", "main"));
+            final KeyMapping keyBinding = KeyMappingHelper.registerKeyMapping(new KeyMapping("slimefun_essentials.key_bind.open_config", InputConstants.KEY_F6, category));
             ClientTickEvents.END_CLIENT_TICK.register(client -> {
-                if (keyBinding.isPressed()) {
-                    client.setScreen(ConfigScreen.buildScreen(client.currentScreen));
+                if (keyBinding.isDown()) {
+                    client.gui.setScreen(ConfigScreen.buildScreen(client.gui.screen()));
                 }
             });
         }
     }
 
     public static Identifier id(String path) {
-        return Identifier.of(MOD_ID, path.toLowerCase(Locale.ROOT));
+        return Identifier.fromNamespaceAndPath(MOD_ID, path.toLowerCase(Locale.ROOT));
     }
 }

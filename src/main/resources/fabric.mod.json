@@ -32,9 +32,6 @@
     "jade": [
       "me.justahuman.slimefun_essentials.compat.jade.JadeIntegration"
     ],
-    "emi": [
-      "me.justahuman.slimefun_essentials.compat.emi.EmiIntegration"
-    ],
     "jei_mod_plugin": [
       "me.justahuman.slimefun_essentials.compat.jei.JeiIntegration"
     ],
@@ -50,7 +47,7 @@
   ],
   "depends": {
     "fabricloader": ">=${loader_version}",
-    "fabric": "*",
+    "fabric-api": "*",
     "minecraft": "${minecraft_version_range}"
   }
 }

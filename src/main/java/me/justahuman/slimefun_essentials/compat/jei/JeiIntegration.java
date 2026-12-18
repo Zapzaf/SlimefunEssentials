@@ -6,7 +6,6 @@ import me.justahuman.slimefun_essentials.client.SlimefunItemStack;
 import me.justahuman.slimefun_essentials.client.SlimefunRecipe;
 import me.justahuman.slimefun_essentials.client.RecipeCategory;
 import me.justahuman.slimefun_essentials.client.screen.ReloadingScreen;
-import me.justahuman.slimefun_essentials.mixins.jei.InterpretersAccessor;
 import me.justahuman.slimefun_essentials.utils.Payloads;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -21,12 +20,10 @@ import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.IRuntimeRegistration;
 import mezz.jei.api.registration.ISubtypeRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
-import mezz.jei.library.ingredients.subtypes.SubtypeInterpreters;
-import mezz.jei.library.load.registration.SubtypeRegistration;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.HashSet;
@@ -68,12 +65,7 @@ public class JeiIntegration implements IModPlugin {
             return;
         }
 
-        if (!(iregistration instanceof SubtypeRegistration registration)) {
-            SlimefunEssentials.LOGGER.error("Failed to register JEI item subtypes: SubtypeRegistration is not an instance of SubtypeRegistration");
-            return;
-        }
-
-        SubtypeInterpreters interpreters = registration.getInterpreters();
+        // JEI combines the subtype interpreters every plugin registers for an item, so no need to wrap others
         Set<Item> wrappedItems = new HashSet<>();
         for (SlimefunItemStack slimefunItemStack : SlimefunRegistry.getSlimefunItems().values()) {
             ItemStack itemStack = slimefunItemStack.itemStack();
@@ -82,9 +74,7 @@ public class JeiIntegration implements IModPlugin {
                 continue;
             }
 
-            ISubtypeInterpreter<ItemStack> oldInterpreter = interpreters.get(VanillaTypes.ITEM_STACK, itemStack);
-            ISubtypeInterpreter<ItemStack> newInterpreter = new SlimefunIdInterpreter(oldInterpreter);
-            ((InterpretersAccessor) interpreters).getMap().put(item, newInterpreter);
+            iregistration.registerSubtypeInterpreter(VanillaTypes.ITEM_STACK, item, new SlimefunIdInterpreter());
         }
     }
 
@@ -147,12 +137,12 @@ public class JeiIntegration implements IModPlugin {
     }
 
     private static void reload() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         client.execute(() -> {
             AtomicBoolean started = new AtomicBoolean(false);
-            client.setScreen(new ReloadingScreen(
+            client.gui.setScreen(new ReloadingScreen(
                     () -> !started.get() || !runtimeAvailable,
-                    () -> client.setScreen(null)
+                    () -> client.gui.setScreen(null)
             ));
             JeiReloader.reload();
             started.set(true);

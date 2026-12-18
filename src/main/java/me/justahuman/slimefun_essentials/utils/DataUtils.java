@@ -3,28 +3,27 @@ package me.justahuman.slimefun_essentials.utils;
 import com.google.common.io.ByteArrayDataInput;
 import com.mojang.serialization.DynamicOps;
 import me.justahuman.slimefun_essentials.SlimefunEssentials;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.tooltip.TooltipComponent;
-import net.minecraft.component.ComponentChanges;
-import net.minecraft.component.MergedComponentMap;
-import net.minecraft.item.ItemStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.PatchedDataComponentMap;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.StringNbtReader;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.nbt.TagParser;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
 
 public class DataUtils {
     public static ItemStack get(ByteArrayDataInput input) {
-        final ItemStack itemStack = new ItemStack(Registries.ITEM.get(Identifier.tryParse(input.readUTF())));
+        final ItemStack itemStack = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.tryParse(input.readUTF())));
         itemStack.setCount(input.readInt());
 
         try {
-            if (input.readBoolean() && itemStack.getComponents() instanceof MergedComponentMap components) {
-                components.setChanges(ComponentChanges.CODEC.decode(withRegistryAccess(NbtOps.INSTANCE), StringNbtReader.parse(input.readUTF())).getOrThrow().getFirst());
+            if (input.readBoolean() && itemStack.getComponents() instanceof PatchedDataComponentMap components) {
+                components.restorePatch(DataComponentPatch.CODEC.decode(withRegistryAccess(NbtOps.INSTANCE), TagParser.parseCompoundFully(input.readUTF())).getOrThrow().getFirst());
             }
         } catch (Exception e) {
             SlimefunEssentials.LOGGER.error("Failed to deserialize item components", e);
@@ -55,24 +54,24 @@ public class DataUtils {
         return input.readBoolean() ? Integer.valueOf(input.readInt()) : def;
     }
 
-    public static List<TooltipComponent> getTooltip(ByteArrayDataInput input) {
+    public static List<ClientTooltipComponent> getTooltip(ByteArrayDataInput input) {
         int size = input.readInt();
         if (size <= 0) {
             return List.of();
         }
 
-        final List<TooltipComponent> tooltip = new ArrayList<>();
+        final List<ClientTooltipComponent> tooltip = new ArrayList<>();
         for (int i = 0; i < size; i++) {
-            tooltip.add(TooltipComponent.of(Text.literal(input.readUTF()).asOrderedText()));
+            tooltip.add(ClientTooltipComponent.create(Component.literal(input.readUTF()).getVisualOrderText()));
         }
         return tooltip;
     }
 
     private static <T> DynamicOps<T> withRegistryAccess(DynamicOps<T> ops) {
-        MinecraftClient instance = MinecraftClient.getInstance();
-        if (instance == null || instance.world == null) {
+        Minecraft instance = Minecraft.getInstance();
+        if (instance == null || instance.level == null) {
             return ops;
         }
-        return instance.world.getRegistryManager().getOps(ops);
+        return instance.level.registryAccess().createSerializationContext(ops);
     }
 }

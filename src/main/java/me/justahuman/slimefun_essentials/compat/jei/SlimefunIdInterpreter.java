@@ -3,32 +3,16 @@ package me.justahuman.slimefun_essentials.compat.jei;
 import me.justahuman.slimefun_essentials.utils.Utils;
 import mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.item.ItemStack;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Tells Slimefun items apart by their Slimefun id. JEI combines this with the interpreters other plugins
+ * register for the same item, so vanilla items (no Slimefun id) keep their usual subtypes.
+ */
 public class SlimefunIdInterpreter implements ISubtypeInterpreter<ItemStack> {
-    private final ISubtypeInterpreter<ItemStack> defaultInterpreter;
-
-    public SlimefunIdInterpreter(ISubtypeInterpreter<ItemStack> defaultInterpreter) {
-        this.defaultInterpreter = defaultInterpreter;
-    }
-
     @Override
     public @Nullable Object getSubtypeData(ItemStack ingredient, UidContext context) {
-        final String sfId = Utils.getSlimefunId(ingredient);
-        if (sfId == null) {
-            return this.defaultInterpreter == null ? null : this.defaultInterpreter.getSubtypeData(ingredient, context);
-        }
-        return sfId;
-    }
-
-    @Override
-    public @NotNull String getLegacyStringSubtypeInfo(ItemStack ingredient, UidContext context) {
-        final String sfId = Utils.getSlimefunId(ingredient);
-        if (sfId == null) {
-            return this.defaultInterpreter == null ? "" : this.defaultInterpreter.getLegacyStringSubtypeInfo(ingredient, context);
-        }
-        return sfId;
+        return Utils.getSlimefunId(ingredient);
     }
 }

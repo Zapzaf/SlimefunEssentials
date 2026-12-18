@@ -1,5 +1,6 @@
 {
   "slimefun_essentials.title": "Slimefun Essentials (SFE)",
+  "key.category.slimefun_essentials.main": "Slimefun Essentials (SFE)",
 
   "slimefun_essentials.toast.receiving_expected_packets": "Receiving SFE Packets",
   "slimefun_essentials.toast.receiving_expected_packets.description": "%s/%s, %s/%s, %s/%s, %s/%s",
